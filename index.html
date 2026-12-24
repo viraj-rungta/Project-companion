@@ -1,0 +1,580 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Project Companion</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: #09090b;
+    color: white;
+    font-family: Arial, sans-serif;
+}
+
+.app {
+    max-width: 750px;
+    height: 100vh;
+    height: 100dvh;
+    margin: auto;
+    display: flex;
+    flex-direction: column;
+    background: #121214;
+    border-left: 1px solid #252525;
+    border-right: 1px solid #252525;
+}
+
+header {
+    padding: 15px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid #252525;
+    gap: 10px;
+}
+
+.profile {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.avatar {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #2563eb, #9333ea);
+    display: grid;
+    place-items: center;
+    font-size: 22px;
+}
+
+h3 {
+    margin: 0;
+}
+
+.status {
+    font-size: 12px;
+    color: #22c55e;
+    margin-top: 4px;
+}
+
+button {
+    cursor: pointer;
+    color: white;
+    border: none;
+    border-radius: 10px;
+    font-size: 14px;
+}
+
+.new-chat {
+    background: #2563eb;
+    padding: 10px 14px;
+}
+
+.toolbar {
+    display: flex;
+    gap: 8px;
+    padding: 10px;
+    border-bottom: 1px solid #252525;
+}
+
+select {
+    flex: 1;
+    min-width: 0;
+    background: #242428;
+    color: white;
+    border: 1px solid #353535;
+    padding: 10px;
+    border-radius: 8px;
+}
+
+.clear-btn {
+    background: #29292d;
+    padding: 10px 14px;
+}
+
+#chat {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px;
+}
+
+.message {
+    max-width: 80%;
+    padding: 11px 15px;
+    margin: 8px 0;
+    border-radius: 18px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 15px;
+}
+
+.user {
+    background: #2563eb;
+    margin-left: auto;
+    border-bottom-right-radius: 5px;
+}
+
+.bot {
+    background: #29292e;
+    margin-right: auto;
+    border-bottom-left-radius: 5px;
+}
+
+#typing {
+    color: #aaaaaa;
+    font-size: 13px;
+    padding: 0 16px 10px;
+    display: none;
+}
+
+footer {
+    display: flex;
+    gap: 10px;
+    padding: 14px;
+    border-top: 1px solid #252525;
+}
+
+#messageInput {
+    flex: 1;
+    min-width: 0;
+    padding: 13px;
+    border: 1px solid #333;
+    border-radius: 24px;
+    background: #242428;
+    color: white;
+    font-size: 15px;
+    outline: none;
+}
+
+.send-btn {
+    background: #2563eb;
+    padding: 12px 18px;
+}
+
+button:hover {
+    filter: brightness(1.15);
+}
+
+.welcome {
+    text-align: center;
+    color: #888;
+    margin-top: 35%;
+    line-height: 1.8;
+}
+</style>
+</head>
+
+<body>
+
+<div class="app">
+
+    <header>
+        <div class="profile">
+            <div class="avatar">🤖</div>
+            <div>
+                <h3>Companion</h3>
+                <div class="status">● Active</div>
+            </div>
+        </div>
+
+        <button class="new-chat" onclick="newChat()">
+            + New Chat
+        </button>
+    </header>
+
+    <div class="toolbar">
+        <select id="chatSelector"
+                onchange="switchChat(this.value)">
+        </select>
+
+        <button class="clear-btn"
+                onclick="clearChat()">
+            Clear
+        </button>
+    </div>
+
+    <div id="chat"></div>
+
+    <div id="typing">Companion is typing...</div>
+
+    <footer>
+        <input
+            type="text"
+            id="messageInput"
+            placeholder="Message Companion..."
+            autocomplete="off"
+        >
+
+        <button class="send-btn"
+                onclick="sendMessage()">
+            Send
+        </button>
+    </footer>
+
+</div>
+
+<script>
+
+const STORAGE_KEY = "companion_v06";
+
+let chats = {};
+let currentChat = "";
+let replyTimer = null;
+
+const chatBox = document.getElementById("chat");
+const input = document.getElementById("messageInput");
+const selector = document.getElementById("chatSelector");
+const typing = document.getElementById("typing");
+
+function saveData() {
+    localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+            chats: chats,
+            currentChat: currentChat
+        })
+    );
+}
+
+function loadData() {
+    try {
+        const saved = JSON.parse(
+            localStorage.getItem(STORAGE_KEY)
+        );
+
+        if (saved && saved.chats) {
+            chats = saved.chats;
+            currentChat = saved.currentChat;
+        }
+    } catch (error) {
+        chats = {};
+    }
+
+    if (!chats[currentChat]) {
+        createChat();
+    }
+}
+
+function createChat() {
+    const id = "chat_" + Date.now() +
+               "_" + Math.random();
+
+    chats[id] = {
+        title: "New conversation",
+        messages: []
+    };
+
+    currentChat = id;
+    saveData();
+}
+
+function cancelPendingReply() {
+    clearTimeout(replyTimer);
+    replyTimer = null;
+    typing.style.display = "none";
+}
+
+function newChat() {
+    cancelPendingReply();
+    createChat();
+    renderAll();
+    input.focus();
+}
+
+function switchChat(id) {
+    if (!chats[id]) return;
+
+    cancelPendingReply();
+    currentChat = id;
+    saveData();
+    renderAll();
+}
+
+function renderSelector() {
+    selector.innerHTML = "";
+
+    Object.keys(chats).forEach(function(id) {
+        const option = document.createElement("option");
+
+        option.value = id;
+        option.textContent = chats[id].title;
+
+        selector.appendChild(option);
+    });
+
+    selector.value = currentChat;
+}
+
+function renderChat() {
+    chatBox.innerHTML = "";
+
+    const messages = chats[currentChat].messages;
+
+    if (messages.length === 0) {
+        const welcome = document.createElement("div");
+
+        welcome.className = "welcome";
+        welcome.textContent =
+            "👋 Start a conversation!\n" +
+            "Hello, namaste ya kuch bhi bolo.";
+
+        welcome.style.whiteSpace = "pre-line";
+
+        chatBox.appendChild(welcome);
+    }
+
+    messages.forEach(function(message) {
+        const bubble = document.createElement("div");
+
+        bubble.className = "message " + message.role;
+        bubble.textContent = message.text;
+
+        chatBox.appendChild(bubble);
+    });
+
+    chatBox.scrollTop = chatBox.scrollHeight;
+}
+
+function renderAll() {
+    renderSelector();
+    renderChat();
+}
+
+function addMessage(role, text) {
+    chats[currentChat].messages.push({
+        role: role,
+        text: text
+    });
+
+    if (role === "user" &&
+        chats[currentChat].title === "New conversation") {
+
+        chats[currentChat].title =
+            text.substring(0, 28);
+    }
+
+    saveData();
+    renderAll();
+}
+
+function randomReply(replies) {
+    return replies[
+        Math.floor(Math.random() * replies.length)
+    ];
+}
+
+function containsAny(text, words) {
+    return words.some(function(word) {
+        return text.includes(word);
+    });
+}
+
+function getReply(message) {
+    const text = message.toLowerCase();
+
+    // Hindi replies
+
+    if (containsAny(text, [
+        "कैसे हो", "क्या हाल", "kaise ho", "kya haal"
+    ])) {
+        return randomReply([
+            "मैं ठीक हूँ! तुम्हारा दिन कैसा चल रहा है?",
+            "सब बढ़िया! तुम बताओ क्या चल रहा है?",
+            "तुमसे बात करने के लिए तैयार हूँ। क्या नया है?"
+        ]);
+    }
+
+    if (containsAny(text, [
+        "नमस्ते", "namaste", "namaskar"
+    ])) {
+        return randomReply([
+            "नमस्ते! आज क्या चल रहा है?",
+            "नमस्कार! आज किस बारे में बात करें?"
+        ]);
+    }
+
+    // Hinglish replies
+
+    if (containsAny(text, [
+        "kya kar rahe", "kya kar raha"
+    ])) {
+        return "Abhi tumhare message ka reply kar raha hoon! 😄";
+    }
+
+    if (containsAny(text, [
+        "kaise ho", "kaisa hai"
+    ])) {
+        return "Main badhiya! Tum batao, kya scene hai?";
+    }
+
+    if (containsAny(text, [
+        "boring", "bored", "mann nahi"
+    ])) {
+        return randomReply([
+            "Bored ho? Chalo ek fun question karta hoon!",
+            "Lagta hai kuch interesting karna padega!",
+            "Chalo kuch naya sochte hain. Aaj ka plan kya hai?"
+        ]);
+    }
+
+    if (containsAny(text, [
+        "padhai", "study", "homework", "exam"
+    ])) {
+        return randomReply([
+            "Padhai chal rahi hai? Kis subject mein help chahiye?",
+            "Chalo ek chhota target set karte hain. Kaunsa chapter?",
+            "Break chahiye ya kisi topic ko samajhna hai?"
+        ]);
+    }
+
+    if (containsAny(text, [
+        "project", "coding", "programming"
+    ])) {
+        return "Coding time! Batao, aaj kya build karna hai? 🚀";
+    }
+
+    if (containsAny(text, [
+        "thank you", "thanks", "shukriya"
+    ])) {
+        return randomReply([
+            "Anytime! 😄",
+            "You're welcome!",
+            "Khushi hui help karke!"
+        ]);
+    }
+
+    if (containsAny(text, [
+        "bye", "good night", "alvida"
+    ])) {
+        return randomReply([
+            "Bye! Have a great day.",
+            "Goodbye! Take care.",
+            "Good night! Rest well."
+        ]);
+    }
+
+    // English replies
+
+    if (containsAny(text, [
+        "how are you", "how's it going"
+    ])) {
+        return randomReply([
+            "I'm doing well! How is your day going?",
+            "Ready to chat! What's on your mind?",
+            "All good here. What about you?"
+        ]);
+    }
+
+    if (containsAny(text, [
+        "hello", "hi", "hey"
+    ])) {
+        return randomReply([
+            "Hey! What's up?",
+            "Hello! How's your day going?",
+            "Hi there! What are you working on today?"
+        ]);
+    }
+
+    if (containsAny(text, [
+        "sad", "upset", "stressed", "worried"
+    ])) {
+        return randomReply([
+            "That sounds difficult. Do you want to tell me what happened?",
+            "It's okay to have a difficult day. What's bothering you?",
+            "Would talking about it help?"
+        ]);
+    }
+
+    if (containsAny(text, [
+        "completed", "finished", "done", "success"
+    ])) {
+        return randomReply([
+            "Nice work! What did you complete? 🎉",
+            "That's great progress!",
+            "Well done! What's the next step?"
+        ]);
+    }
+
+    if (containsAny(text, [
+        "who are you", "your name"
+    ])) {
+        return "I'm Companion, your personal AI software project. Right now I'm using programmed replies.";
+    }
+
+    // Default replies
+
+    return randomReply([
+        "Interesting! Tell me more.",
+        "Achha, phir kya hua?",
+        "Can you explain that a little more?",
+        "Hmm, that's interesting.",
+        "Tell me what you're thinking."
+    ]);
+}
+
+function sendMessage() {
+    const message = input.value.trim();
+
+    if (message === "") return;
+
+    // Prevent overlapping replies
+    if (replyTimer !== null) return;
+
+    input.value = "";
+
+    addMessage("user", message);
+
+    typing.style.display = "block";
+
+    const originalChat = currentChat;
+
+    replyTimer = setTimeout(function() {
+
+        if (currentChat === originalChat) {
+            addMessage("bot", getReply(message));
+        }
+
+        typing.style.display = "none";
+        replyTimer = null;
+
+    }, 900);
+}
+
+function clearChat() {
+    const confirmed = confirm(
+        "Clear messages from this conversation?"
+    );
+
+    if (!confirmed) return;
+
+    cancelPendingReply();
+
+    chats[currentChat].messages = [];
+    chats[currentChat].title = "New conversation";
+
+    saveData();
+    renderAll();
+}
+
+input.addEventListener("keydown", function(event) {
+    if (event.key === "Enter") {
+        sendMessage();
+    }
+});
+
+loadData();
+renderAll();
+
+</script>
+
+</body>
+</html>
